@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { discoverView } from '../src/views.js'
+import { articleView, discoverView, searchView } from '../src/views.js'
 
 const author = {
   id: 'u1',
@@ -47,5 +47,45 @@ describe('discoverView', () => {
 
     assert.ok(!body.includes('author-list'))
     assert.ok(body.includes('article-list'))
+  })
+})
+
+describe('author page', () => {
+  it('links to the author RSS feed and advertises it in <head>', () => {
+    const { body } = searchView({
+      query: '豆泥',
+      author: { ...author, articles: [article] },
+      mode: 'author',
+    })
+
+    assert.ok(body.includes('href="/author/mashbean/feed.xml"'), 'visible subscribe link')
+    assert.match(body, /rel="alternate"[^>]*\/author\/mashbean\/feed\.xml/, 'head alternate link')
+  })
+})
+
+describe('article page', () => {
+  it('offers a Markdown download link', () => {
+    const { body } = articleView({
+      article: { ...article, tags: [], state: 'active' },
+      html: '<p>hi</p>',
+      comments: [],
+      sourceInput: 'myd3z7p8w29f',
+    })
+
+    assert.ok(body.includes('href="/article/myd3z7p8w29f/markdown"'))
+  })
+})
+
+describe('site footer', () => {
+  it('links to public source on every page', () => {
+    const { body } = discoverView({
+      query: 'x',
+      articleResult: { totalCount: 0, articles: [] },
+      authorResult: { totalCount: 0, authors: [] },
+      tagResult: { totalCount: 0, tags: [] },
+    })
+
+    assert.ok(body.includes('site-footer'))
+    assert.ok(body.includes('github.com%2Fthematters%2Fmatters-onion-gateway'))
   })
 })

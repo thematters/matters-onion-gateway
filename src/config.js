@@ -43,4 +43,9 @@ export const config = {
   // The service's own .onion hostname (e.g. abc...xyz.onion). When set and a
   // request arrives over clearnet, the app advertises the onion via Onion-Location.
   onionHostname: (process.env.ONION_HOSTNAME || '').trim().toLowerCase(),
+  // Public source repository, and the deployed commit. The deploy pipeline sets
+  // GIT_COMMIT so readers can confirm the running build matches public source —
+  // "don't trust, verify". Empty in local dev, where the footer link is hidden.
+  repoUrl: (process.env.REPO_URL || 'https://github.com/thematters/matters-onion-gateway').trim(),
+  gitCommit: (process.env.GIT_COMMIT || '').trim(),
 }

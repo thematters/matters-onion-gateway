@@ -130,6 +130,32 @@ const ARTICLE_BY_SHORT_HASH = `
   }
 `
 
+// Markdown is fetched on demand (download only) via this dedicated query so the
+// heavier field never rides along on the normal article render.
+const ARTICLE_MARKDOWN_BY_SHORT_HASH = `
+  query ArticleMarkdownByShortHash($shortHash: String) {
+    article(input: { shortHash: $shortHash }) {
+      id
+      title
+      shortHash
+      dataHash
+      mediaHash
+      state
+      noindex
+      access {
+        type
+      }
+      author {
+        userName
+        displayName
+      }
+      contents {
+        markdown
+      }
+    }
+  }
+`
+
 const ARTICLE_STUB_BY_SHORT_HASH = `
   query ArticleStubByShortHash($shortHash: String) {
     article(input: { shortHash: $shortHash }) {
@@ -398,6 +424,20 @@ export async function findPublicArticleStub(shortHash) {
   } catch {
     return null
   }
+}
+
+// Fetch an article's Markdown for download. Returns null unless the article is a
+// readable public article, mirroring the visibility rules of the reading page so
+// download cannot expose non-public content.
+export async function getArticleMarkdown(shortHash) {
+  const data = await queryMatters(ARTICLE_MARKDOWN_BY_SHORT_HASH, { shortHash })
+  const article = data.article
+  if (!article) {
+    return null
+  }
+
+  const [visible] = filterPublicArticles([article])
+  return visible || null
 }
 
 export async function getArticleByIdentifier(identifier) {
