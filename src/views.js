@@ -156,7 +156,8 @@ ${tags.length ? `<section class="section">
     <p class="eyebrow">${escapeHtml(t.searchArticles)}</p>
     <h2>${escapeHtml(t.latestPublicArticles)}</h2>
   </div>
-  ${articles.length ? `<div class="article-list">${articles.map((article) => articleCard(article, lang)).join('')}</div>` : `<p class="muted">${escapeHtml(t.noReadableArticles)}</p>`}
+  ${articles.length ? `<div class="article-list">${articles.map((article) => articleCard(article, lang)).join('')}</div>
+  <nav class="pagination"><a class="button-link" href="${href(`/search?q=${encodeURIComponent(query)}`, lang)}">${escapeHtml(t.viewAllArticleResults)}</a></nav>` : `<p class="muted">${escapeHtml(t.noReadableArticles)}</p>`}
 </section>`,
   })
 }

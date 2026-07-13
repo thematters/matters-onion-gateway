@@ -73,9 +73,15 @@ export function sanitizeArticleHtml(html = '') {
   })
 }
 
+// Matters' own hosts. Links back to these are rewritten to the gateway's own
+// pages so readers stay inside the onion service instead of being pushed to the
+// clearnet for content the gateway can serve itself.
+const MATTERS_HOSTS = new Set(['matters.town', 'www.matters.town'])
+
 // Route absolute clearnet links through the interstitial warning page so a reader
-// is never sent to the clearnet without an explicit, informed click. Relative and
-// in-page links are kept as-is; mailto is preserved since it makes no web request.
+// is never sent to the clearnet without an explicit, informed click. Links back
+// to Matters are internalized, .onion links stay on Tor, relative and in-page
+// links are kept as-is, and mailto is preserved since it makes no web request.
 export function toSafeLinkHref(href) {
   if (!href) {
     return '#'
@@ -88,13 +94,46 @@ export function toSafeLinkHref(href) {
     return href
   }
 
-  if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-    return `/leave?url=${encodeURIComponent(parsed.toString())}`
-  }
-
   if (parsed.protocol === 'mailto:') {
     return href
   }
 
-  return '#'
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return '#'
+  }
+
+  const hostname = parsed.hostname.toLowerCase()
+
+  // Keep readers on the gateway for links that point back into Matters.
+  if (MATTERS_HOSTS.has(hostname)) {
+    const internal = mattersPathToInternalPath(parsed.pathname)
+    if (internal) {
+      return internal
+    }
+  }
+
+  // Onion destinations already stay on Tor; no clearnet warning is warranted.
+  if (hostname === 'onion' || hostname.endsWith('.onion')) {
+    return parsed.toString()
+  }
+
+  return `/leave?url=${encodeURIComponent(parsed.toString())}`
+}
+
+// Map a Matters URL path to the gateway's equivalent internal path. Only article
+// and author paths are internalized; anything else falls back to the interstitial.
+function mattersPathToInternalPath(pathname) {
+  const path = pathname.replace(/\/+$/, '')
+
+  const article = path.match(/^\/a\/([^/]+)$/)
+  if (article) {
+    return `/article/${encodeURIComponent(decodeURIComponent(article[1]))}`
+  }
+
+  const author = path.match(/^\/@([^/]+)$/)
+  if (author) {
+    return `/author/${encodeURIComponent(decodeURIComponent(author[1]))}`
+  }
+
+  return null
 }

@@ -29,7 +29,6 @@ const ARTICLE_LIST_FIELDS = `
 const ARTICLE_FIELDS = `
   id
   title
-  slug
   shortHash
   dataHash
   mediaHash
@@ -40,8 +39,6 @@ const ARTICLE_FIELDS = `
   language
   license
   noindex
-  cover
-  displayCover
   author {
     id
     userName
@@ -56,7 +53,6 @@ const ARTICLE_FIELDS = `
   }
   contents {
     html
-    markdown
   }
   relatedArticles(input: { first: 6 }) {
     edges {

@@ -39,4 +39,22 @@ describe('toSafeLinkHref', () => {
     assert.equal(toSafeLinkHref(''), '#')
     assert.equal(toSafeLinkHref('javascript:alert(1)'), '#')
   })
+
+  it('internalizes Matters article and author links', () => {
+    assert.equal(toSafeLinkHref('https://matters.town/a/k7p706m2xlwl'), '/article/k7p706m2xlwl')
+    assert.equal(toSafeLinkHref('https://matters.town/@mashbean'), '/author/mashbean')
+    assert.equal(toSafeLinkHref('https://www.matters.town/a/abc123def456/'), '/article/abc123def456')
+  })
+
+  it('sends other Matters paths through the interstitial', () => {
+    assert.equal(
+      toSafeLinkHref('https://matters.town/community'),
+      '/leave?url=https%3A%2F%2Fmatters.town%2Fcommunity'
+    )
+  })
+
+  it('keeps onion links on Tor without an interstitial', () => {
+    const onion = 'http://v234hfbpwvhly7byty2pc7yvmp2f5nvvu6g6estjmbd7dimavj6xieqd.onion/a/x'
+    assert.equal(toSafeLinkHref(onion), onion)
+  })
 })
