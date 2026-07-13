@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { config } from './config.js'
 import { identifyArticleInput } from './identify.js'
 import {
+  findPublicArticleStub,
   getAuthorByUserName,
   getArticleByIdentifier,
   getChannelArticles,
@@ -287,7 +288,9 @@ async function handleDiscover(query, lang) {
     return redirect(withLang(`/ipfs/${encodeURIComponent(identifier.value)}`, lang))
   }
 
-  if (identifier.type === 'shortHash') {
+  // A pasted article URL or /a/ path is unambiguous: go straight to the article
+  // page and let it report its own not-found state.
+  if (identifier.via === 'url' && identifier.type === 'shortHash') {
     return redirect(withLang(`/article/${encodeURIComponent(identifier.value)}`, lang))
   }
 
@@ -295,33 +298,66 @@ async function handleDiscover(query, lang) {
     return redirect(withLang(`/article?q=${encodeURIComponent(key)}`, lang))
   }
 
-  const direct = await getAuthorByUserName(key)
-  if (direct?.userName) {
-    return redirect(withLang(`/author/${encodeURIComponent(direct.userName)}`, lang))
+  // A bare token that merely looks like a short hash is ambiguous — user names
+  // and keywords share the same character set. Only redirect when a readable
+  // article really exists; otherwise fall through to the combined results page.
+  if (identifier.type === 'shortHash') {
+    const stub = await findPublicArticleStub(identifier.value)
+    if (stub) {
+      return redirect(withLang(`/article/${encodeURIComponent(identifier.value)}`, lang))
+    }
   }
 
-  const [articleResult, authorResult, tagResult] = await Promise.all([
+  // Show everything we find in one page, authors first. The direct user-name
+  // lookup runs alongside the fuzzy searches because search misses some exact
+  // user names; its hit is merged to the front of the author list.
+  const [directAuthor, articleResult, authorResult, tagResult] = await Promise.all([
+    lookupAuthorCandidate(key),
     searchArticles(key),
     searchAuthors(key),
     searchTags(key),
   ])
 
-  const exact = findExactAuthor(authorResult.authors, key)
-  if (exact?.userName) {
-    return redirect(withLang(`/author/${encodeURIComponent(exact.userName)}`, lang))
-  }
-
-  const exactTag = findExactTag(tagResult.tags, key)
-  if (exactTag?.id) {
-    return redirect(withLang(`/tag/${encodeURIComponent(exactTag.id)}`, lang))
-  }
-
-  return respond(discoverView({ query: key, articleResult, authorResult, tagResult, lang }))
+  return respond(discoverView({
+    query: key,
+    articleResult,
+    authorResult: mergeDirectAuthor(directAuthor, authorResult),
+    tagResult,
+    lang,
+  }))
 }
 
-function findExactTag(tags, key) {
-  const normalizedKey = key.toLocaleLowerCase()
-  return tags.find((tag) => tag.content?.toLocaleLowerCase() === normalizedKey)
+// Matters user names are ASCII word characters; skip the direct lookup for keys
+// that cannot possibly be a user name (spaces, CJK, punctuation). A leading "@"
+// is tolerated since readers often paste handles that way.
+async function lookupAuthorCandidate(key) {
+  const candidate = key.replace(/^@/, '')
+  if (!/^[a-z0-9_-]{2,40}$/i.test(candidate)) {
+    return null
+  }
+
+  try {
+    return await getAuthorByUserName(candidate)
+  } catch {
+    return null
+  }
+}
+
+// Put the exact user-name hit first and drop its duplicate from the fuzzy results.
+function mergeDirectAuthor(direct, result) {
+  if (!direct?.userName) {
+    return result
+  }
+
+  const rest = result.authors.filter(
+    (author) => author.userName?.toLocaleLowerCase() !== direct.userName.toLocaleLowerCase()
+  )
+
+  return {
+    ...result,
+    totalCount: Math.max(result.totalCount || 0, rest.length + 1),
+    authors: [direct, ...rest],
+  }
 }
 
 async function handleAuthorSearch(query, lang) {

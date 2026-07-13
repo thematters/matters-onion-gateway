@@ -69,6 +69,7 @@ const messages = {
     summaryDiscover: (articleCount, authorCount) =>
       `找到 ${articleCount} 篇公開文章與 ${authorCount} 個作者結果。`,
     summarySearch: (total, shown) => `Matters 搜尋回報 ${total} 筆公開結果，目前顯示前 ${shown} 篇可閱讀文章。`,
+    matchingAuthors: '符合的作者',
     matchingTags: '符合的標籤',
     tag: '標籤',
     tagNotFound: '找不到標籤',
@@ -161,6 +162,7 @@ const messages = {
     summaryDiscover: (articleCount, authorCount) =>
       `找到 ${articleCount} 篇公开文章与 ${authorCount} 个作者结果。`,
     summarySearch: (total, shown) => `Matters 搜索返回 ${total} 条公开结果，目前显示前 ${shown} 篇可阅读文章。`,
+    matchingAuthors: '符合的作者',
     matchingTags: '符合的标签',
     tag: '标签',
     tagNotFound: '找不到标签',
@@ -253,6 +255,7 @@ const messages = {
     summaryDiscover: (articleCount, authorCount) =>
       `Found ${articleCount} public articles and ${authorCount} author results.`,
     summarySearch: (total, shown) => `Matters returned ${total} public results. Showing the first ${shown} readable articles.`,
+    matchingAuthors: 'Matching authors',
     matchingTags: 'Matching tags',
     tag: 'Tag',
     tagNotFound: 'Tag not found.',
@@ -295,7 +298,12 @@ export function resolveLanguage({ searchParams, headers } = {}) {
     return LANG_ZH_HANT
   }
 
-  const acceptLanguage = headers?.get?.('accept-language') || ''
+  // Support both Fetch-style Headers objects and Node's plain header object —
+  // node:http hands us the latter, where headers are lowercase properties.
+  const acceptLanguage =
+    (typeof headers?.get === 'function'
+      ? headers.get('accept-language')
+      : headers?.['accept-language']) || ''
   if (/^en\b/i.test(acceptLanguage)) {
     return LANG_EN
   }
