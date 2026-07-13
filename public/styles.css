@@ -14,6 +14,31 @@
   --font-reading: Noto Serif TC, serif;
 }
 
+/* Tor Browser readers frequently read in dark, low-light settings. Dark mode is
+   pure CSS driven by the OS preference — no JavaScript, no extra fingerprint
+   surface. Only the color tokens change; every rule already reads them. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #16151c;
+    --text: #e7e5ec;
+    --muted: #9d99a8;
+    --line: #322f3b;
+    --panel: #1e1c25;
+    --accent: #9d8bff;
+    --accent-strong: #b6a8ff;
+    --accent-soft: #26223a;
+    --brand-green: #c3f432;
+    --danger: #ff9b9b;
+  }
+
+  /* The wordmark is a currentColor SVG loaded via <img>, so it cannot inherit the
+     page text color. Force it to light in dark mode so it stays legible. */
+  .site-brand img {
+    filter: brightness(0) invert(1);
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -272,7 +297,7 @@ button:hover,
 
 .info-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 

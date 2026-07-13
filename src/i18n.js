@@ -69,6 +69,8 @@ const messages = {
     summaryDiscover: (articleCount, authorCount) =>
       `找到 ${articleCount} 篇公開文章與 ${authorCount} 個作者結果。`,
     summarySearch: (total, shown) => `Matters 搜尋回報 ${total} 筆公開結果，目前顯示前 ${shown} 篇可閱讀文章。`,
+    matchingAuthors: '符合的作者',
+    viewAllArticleResults: '查看全部文章結果 →',
     matchingTags: '符合的標籤',
     tag: '標籤',
     tagNotFound: '找不到標籤',
@@ -91,6 +93,10 @@ const messages = {
       {
         title: '減少第三方請求',
         body: '頁面不載入第三方 JavaScript，圖片走站內代理，文章內容會先清理再顯示，避免讀者瀏覽時額外外連。',
+      },
+      {
+        title: '不留閱讀紀錄',
+        body: '小站不記錄 IP、不保存你查詢了什麼、也不追蹤你讀過哪些文章。程式碼公開於 GitHub，可自行查核我們確實沒有記錄。',
       },
     ],
     userName: '作者 ID',
@@ -161,6 +167,8 @@ const messages = {
     summaryDiscover: (articleCount, authorCount) =>
       `找到 ${articleCount} 篇公开文章与 ${authorCount} 个作者结果。`,
     summarySearch: (total, shown) => `Matters 搜索返回 ${total} 条公开结果，目前显示前 ${shown} 篇可阅读文章。`,
+    matchingAuthors: '符合的作者',
+    viewAllArticleResults: '查看全部文章结果 →',
     matchingTags: '符合的标签',
     tag: '标签',
     tagNotFound: '找不到标签',
@@ -183,6 +191,10 @@ const messages = {
       {
         title: '减少第三方请求',
         body: '页面不加载第三方 JavaScript，图片走站内代理，文章内容会先清理再显示，避免读者浏览时额外外连。',
+      },
+      {
+        title: '不留阅读记录',
+        body: '小站不记录 IP、不保存你查询了什么、也不追踪你读过哪些文章。代码公开于 GitHub，可自行查核我们确实没有记录。',
       },
     ],
     userName: '作者 ID',
@@ -253,6 +265,8 @@ const messages = {
     summaryDiscover: (articleCount, authorCount) =>
       `Found ${articleCount} public articles and ${authorCount} author results.`,
     summarySearch: (total, shown) => `Matters returned ${total} public results. Showing the first ${shown} readable articles.`,
+    matchingAuthors: 'Matching authors',
+    viewAllArticleResults: 'See all article results →',
     matchingTags: 'Matching tags',
     tag: 'Tag',
     tagNotFound: 'Tag not found.',
@@ -276,6 +290,10 @@ const messages = {
         title: 'Fewer third-party requests',
         body: 'Pages do not load third-party JavaScript. Images go through the local proxy, and article content is sanitized before rendering.',
       },
+      {
+        title: 'No reading history kept',
+        body: 'The gateway logs no IP address, does not store what you searched for, and does not track which articles you read. The source is public on GitHub so you can verify this yourself.',
+      },
     ],
     userName: 'Author ID',
   },
@@ -295,7 +313,12 @@ export function resolveLanguage({ searchParams, headers } = {}) {
     return LANG_ZH_HANT
   }
 
-  const acceptLanguage = headers?.get?.('accept-language') || ''
+  // Support both Fetch-style Headers objects and Node's plain header object —
+  // node:http hands us the latter, where headers are lowercase properties.
+  const acceptLanguage =
+    (typeof headers?.get === 'function'
+      ? headers.get('accept-language')
+      : headers?.['accept-language']) || ''
   if (/^en\b/i.test(acceptLanguage)) {
     return LANG_EN
   }

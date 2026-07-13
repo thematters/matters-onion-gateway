@@ -29,7 +29,6 @@ const ARTICLE_LIST_FIELDS = `
 const ARTICLE_FIELDS = `
   id
   title
-  slug
   shortHash
   dataHash
   mediaHash
@@ -40,8 +39,6 @@ const ARTICLE_FIELDS = `
   language
   license
   noindex
-  cover
-  displayCover
   author {
     id
     userName
@@ -56,7 +53,6 @@ const ARTICLE_FIELDS = `
   }
   contents {
     html
-    markdown
   }
   relatedArticles(input: { first: 6 }) {
     edges {
@@ -130,6 +126,20 @@ const ARTICLE_BY_SHORT_HASH = `
   query ArticleByShortHash($shortHash: String) {
     article(input: { shortHash: $shortHash }) {
       ${ARTICLE_FIELDS}
+    }
+  }
+`
+
+const ARTICLE_STUB_BY_SHORT_HASH = `
+  query ArticleStubByShortHash($shortHash: String) {
+    article(input: { shortHash: $shortHash }) {
+      id
+      shortHash
+      state
+      noindex
+      access {
+        type
+      }
     }
   }
 `
@@ -373,6 +383,20 @@ export async function pingUpstream() {
     return { ok: true, latencyMs: Date.now() - started }
   } catch {
     return { ok: false, latencyMs: Date.now() - started }
+  }
+}
+
+// Cheap existence probe used by /discover: a bare token that merely looks like a
+// short hash is only treated as an article when a readable public article really
+// answers to it. Errors are treated as "not an article" so lookup failures fall
+// through to the combined search instead of dead-ending the reader.
+export async function findPublicArticleStub(shortHash) {
+  try {
+    const data = await queryMatters(ARTICLE_STUB_BY_SHORT_HASH, { shortHash })
+    const [article] = filterPublicArticles([data.article].filter(Boolean))
+    return article || null
+  } catch {
+    return null
   }
 }
 
