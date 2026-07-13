@@ -416,6 +416,32 @@ button:hover,
   line-height: 22px;
 }
 
+.author-actions {
+  margin: 18px 0 0;
+}
+
+.site-footer {
+  width: min(100% - 32px, 960px);
+  margin: 0 auto;
+  padding: 24px 0 40px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.site-footer p + p {
+  margin-top: 4px;
+}
+
+.site-footer code {
+  font-size: 12px;
+}
+
 .lookup-examples {
   margin: 12px 0 0;
   color: var(--muted);

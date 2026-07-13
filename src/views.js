@@ -1,8 +1,14 @@
 import { escapeAttr, escapeHtml } from './escape.js'
+import { assetUrl } from './assets.js'
+import { config } from './config.js'
 import { getMessages, isDefaultLanguage, languages } from './i18n.js'
 
-export function layout({ title, body, status = 200, lang = languages.traditional }) {
+export function layout({ title, body, status = 200, lang = languages.traditional, feeds = [] }) {
   const t = getMessages(lang)
+
+  const feedLinks = feeds
+    .map((feed) => `<link rel="alternate" type="application/rss+xml" title="${escapeAttr(feed.title)}" href="${escapeAttr(feed.href)}">`)
+    .join('\n  ')
 
   return {
     status,
@@ -14,8 +20,9 @@ export function layout({ title, body, status = 200, lang = languages.traditional
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)}</title>
   <link rel="icon" href="/images/matters-mark-color.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="${escapeAttr(assetUrl('/styles.css'))}">
   <link rel="alternate" type="application/rss+xml" title="${escapeAttr(t.siteName)}" href="/feed.xml">
+  ${feedLinks}
 </head>
 <body>
   <header class="site-header">
@@ -28,9 +35,26 @@ export function layout({ title, body, status = 200, lang = languages.traditional
   <main class="page">
     ${body}
   </main>
+  ${siteFooter(lang)}
 </body>
 </html>`,
   }
+}
+
+// A minimal footer that links to the public source and, when the deploy pipeline
+// provides it, the exact running commit — so a reader can verify the live build
+// against public source. The GitHub link is clearnet, so it uses the /leave gate.
+function siteFooter(lang) {
+  const t = getMessages(lang)
+  const repoLink = `<a href="${escapeAttr(leaveHref(config.repoUrl, lang))}" rel="noreferrer noopener">${escapeHtml(t.sourceCode)}</a>`
+  const commit = config.gitCommit
+    ? ` · <a href="${escapeAttr(leaveHref(`${config.repoUrl}/commit/${config.gitCommit}`, lang))}" rel="noreferrer noopener"><code>${escapeHtml(config.gitCommit.slice(0, 8))}</code></a>`
+    : ''
+
+  return `<footer class="site-footer">
+  <p>${repoLink}${commit}</p>
+  <p class="muted">${escapeHtml(t.verifyBuild)}</p>
+</footer>`
 }
 
 export function homeView({
@@ -215,6 +239,7 @@ export function articleView({ article, html, comments = [], sourceInput, lang = 
   ${versionsSection(article, lang)}
 
   <footer class="article-footer">
+    ${article.shortHash ? `<p><a class="button-link" href="${href(`/article/${encodeURIComponent(article.shortHash)}/markdown`, lang)}">${escapeHtml(t.downloadMarkdown)}</a></p>` : ''}
     ${canonicalUrl ? `<p>${escapeHtml(t.canonicalSource)}: <a href="${escapeAttr(leaveHref(canonicalUrl, lang))}" rel="noreferrer noopener">${escapeHtml(canonicalUrl)}</a></p>` : ''}
     <p>${escapeHtml(t.lookupInput)}: ${escapeHtml(sourceInput)}</p>
   </footer>
@@ -479,10 +504,14 @@ function infoBlock(block) {
 function authorView({ author, lang, nextHref = '' }) {
   const t = getMessages(lang)
   const name = author.displayName || author.userName || 'Author'
+  const feedHref = author.userName
+    ? href(`/author/${encodeURIComponent(author.userName)}/feed.xml`, lang)
+    : ''
 
   return layout({
     title: name,
     lang,
+    feeds: feedHref ? [{ title: `${name} · ${t.siteName}`, href: feedHref }] : [],
     body: `<section class="hero compact author-hero">
   <nav class="topnav"><a href="${href('/', lang)}">${escapeHtml(t.home)}</a></nav>
   <div class="author-head">
@@ -495,6 +524,7 @@ function authorView({ author, lang, nextHref = '' }) {
   </div>
   ${author.description ? `<p class="summary preserve-lines">${escapeHtml(author.description)}</p>` : ''}
   ${author.ipnsKey ? `<p class="hash-row"><span>IPNS</span><code>${escapeHtml(author.ipnsKey)}</code></p>` : ''}
+  ${feedHref ? `<p class="author-actions"><a class="button-link" href="${escapeAttr(feedHref)}">${escapeHtml(t.subscribeRss)}</a></p>` : ''}
 </section>
 <section class="section">
   <div class="section-heading">

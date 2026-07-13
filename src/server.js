@@ -1,16 +1,15 @@
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
 import { config } from './config.js'
+import { staticAssets } from './assets.js'
 import { escapeAttr } from './escape.js'
 import { identifyArticleInput } from './identify.js'
 import {
   findPublicArticleStub,
   getAuthorByUserName,
   getArticleByIdentifier,
+  getArticleMarkdown,
   getChannelArticles,
   getHomeFeed,
   getTagArticles,
@@ -26,28 +25,10 @@ import { isAllowedHost, isAllowedPort, assertPublicHost } from './net.js'
 import { sanitizeArticleHtml } from './sanitize.js'
 import { articleView, channelView, discoverView, errorView, homeView, leaveView, searchView, tagView, whyOnionView } from './views.js'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const publicDir = join(__dirname, '..', 'public')
-
+// Versioned assets (referenced via ?v=hash in our HTML) can be cached forever;
+// their URL changes when the bytes change. Non-versioned assets use a modest TTL.
+const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable'
 const STATIC_CACHE_CONTROL = 'public, max-age=86400'
-
-// Static assets are read once at startup and kept in memory with a content hash
-// as their ETag, so repeat requests avoid disk reads and can be answered with a
-// 304 when the reader already has the current version. On a single small
-// instance this is both faster and cheaper than re-reading files per request.
-function loadStaticAsset(relativePath, contentType) {
-  const body = readFileSync(join(publicDir, relativePath))
-  const etag = `"${createHash('sha1').update(body).digest('base64url').slice(0, 24)}"`
-  return { body, contentType, etag }
-}
-
-const staticAssets = new Map([
-  ['/styles.css', loadStaticAsset('styles.css', 'text/css; charset=utf-8')],
-  ['/images/matters-wordmark.svg', loadStaticAsset('images/matters-wordmark.svg', 'image/svg+xml; charset=utf-8')],
-  ['/images/matters-mark-color.svg', loadStaticAsset('images/matters-mark-color.svg', 'image/svg+xml; charset=utf-8')],
-  ['/images/onion-hero-square.jpg', loadStaticAsset('images/onion-hero-square.jpg', 'image/jpeg')],
-  ['/images/onion-hero.jpg', loadStaticAsset('images/onion-hero.jpg', 'image/jpeg')],
-])
 
 // Content types worth compressing. Images and other already-compressed binaries
 // are excluded so we never waste CPU re-compressing incompressible bytes.
@@ -173,10 +154,11 @@ async function routeRequest(request) {
 
   const asset = staticAssets.get(url.pathname)
   if (asset) {
+    const cacheControl = asset.versioned ? IMMUTABLE_CACHE_CONTROL : STATIC_CACHE_CONTROL
     if (request.headers['if-none-match'] === asset.etag) {
       return {
         status: 304,
-        headers: { etag: asset.etag, 'cache-control': STATIC_CACHE_CONTROL },
+        headers: { etag: asset.etag, 'cache-control': cacheControl },
         body: '',
       }
     }
@@ -185,7 +167,7 @@ async function routeRequest(request) {
       status: 200,
       headers: {
         'content-type': asset.contentType,
-        'cache-control': STATIC_CACHE_CONTROL,
+        'cache-control': cacheControl,
         etag: asset.etag,
       },
       body: asset.body,
@@ -230,6 +212,11 @@ async function routeRequest(request) {
     return handleAuthorSearch(url.searchParams.get('q') || '', lang)
   }
 
+  const authorFeedMatch = url.pathname.match(/^\/author\/([^/]+)\/feed\.xml$/)
+  if (authorFeedMatch) {
+    return handleAuthorFeed(decodeURIComponent(authorFeedMatch[1]), lang)
+  }
+
   const authorPathMatch = url.pathname.match(/^\/author\/([^/]+)$/)
   if (authorPathMatch) {
     return handleAuthor(decodeURIComponent(authorPathMatch[1]), lang, after)
@@ -243,6 +230,11 @@ async function routeRequest(request) {
   const tagPathMatch = url.pathname.match(/^\/tag\/([^/]+)$/)
   if (tagPathMatch) {
     return handleTag(decodeURIComponent(tagPathMatch[1]), lang, after)
+  }
+
+  const articleMarkdownMatch = url.pathname.match(/^\/article\/([^/]+)\/markdown$/)
+  if (articleMarkdownMatch) {
+    return handleArticleMarkdown(articleMarkdownMatch[1], lang)
   }
 
   const articlePathMatch = url.pathname.match(/^\/article\/([^/]+)$/)
@@ -282,33 +274,114 @@ function handleLeave(rawUrl, lang) {
   return respond(leaveView({ url: parsed.toString(), lang }))
 }
 
+// Absolute-URL helpers shared by every RSS feed. Article links point back into
+// the gateway when the onion hostname is known so feed readers stay on the onion
+// service; otherwise they fall back to the canonical Matters URL.
+function feedUrls() {
+  const base = config.onionHostname ? `http://${config.onionHostname}` : ''
+  return {
+    base,
+    homeUrl: base ? `${base}/` : 'https://matters.town',
+    articleUrl: (article) =>
+      base
+        ? `${base}/article/${encodeURIComponent(article.shortHash)}`
+        : `https://matters.town/a/${article.shortHash}`,
+  }
+}
+
+function rssResponse(xml) {
+  return respond({
+    status: 200,
+    headers: { 'content-type': 'application/rss+xml; charset=utf-8' },
+    body: xml,
+  })
+}
+
 async function handleFeed(lang) {
   const feed = await getHomeFeed()
   const t = getMessages(lang)
+  const { base, homeUrl, articleUrl } = feedUrls()
 
-  // Link to the onion article pages when the onion hostname is known so feed
-  // readers stay within the gateway; otherwise fall back to canonical Matters.
-  const base = config.onionHostname ? `http://${config.onionHostname}` : ''
-  const homeUrl = base ? `${base}/` : 'https://matters.town'
-  const articleUrl = (article) =>
-    base
-      ? `${base}/article/${encodeURIComponent(article.shortHash)}`
-      : `https://matters.town/a/${article.shortHash}`
-
-  const xml = buildRssFeed({
+  return rssResponse(buildRssFeed({
     title: t.siteName,
     description: t.intro,
     homeUrl,
     selfUrl: base ? `${base}/feed.xml` : '',
     articleUrl,
     articles: feed.articles || [],
-  })
+  }))
+}
+
+async function handleAuthorFeed(userName, lang) {
+  const author = await getAuthorByUserName(userName)
+  if (!author) {
+    return respond(errorView({ messageKey: 'noSearchResults', status: 404, lang }))
+  }
+
+  const t = getMessages(lang)
+  const { base, homeUrl, articleUrl } = feedUrls()
+  const name = author.displayName || author.userName
+  const authorPage = base
+    ? `${base}/author/${encodeURIComponent(author.userName)}`
+    : `https://matters.town/@${author.userName}`
+
+  return rssResponse(buildRssFeed({
+    title: `${name} · ${t.siteName}`,
+    description: author.description || t.recentAuthorArticles,
+    homeUrl: authorPage,
+    selfUrl: base ? `${base}/author/${encodeURIComponent(author.userName)}/feed.xml` : '',
+    articleUrl,
+    articles: author.articles || [],
+  }))
+}
+
+async function handleArticleMarkdown(input, lang) {
+  const identifier = identifyArticleInput(input)
+  if (identifier.type !== 'shortHash') {
+    return respond(errorView({ messageKey: 'articleNotFound', status: 404, lang }))
+  }
+
+  const article = await getArticleMarkdown(identifier.value)
+  if (!article) {
+    return respond(errorView({ messageKey: 'articleNotFound', status: 404, lang }))
+  }
+
+  // Prepend a small provenance header so a downloaded file records where it came
+  // from and how to verify it, without depending on this gateway staying online.
+  const header = buildMarkdownHeader(article)
+  const body = `${header}${article.contents?.markdown || ''}\n`
 
   return respond({
     status: 200,
-    headers: { 'content-type': 'application/rss+xml; charset=utf-8' },
-    body: xml,
+    headers: {
+      'content-type': 'text/markdown; charset=utf-8',
+      'content-disposition': `attachment; filename="${markdownFileName(article)}"`,
+    },
+    body,
   })
+}
+
+function buildMarkdownHeader(article) {
+  const author = article.author || {}
+  const name = author.displayName || author.userName || ''
+  const cid = article.dataHash || article.mediaHash || ''
+  const lines = [
+    `# ${article.title || 'Untitled'}`,
+    '',
+    name ? `> ${name}${author.userName ? ` (@${author.userName})` : ''}` : '',
+    article.shortHash ? `> Matters: https://matters.town/a/${article.shortHash}` : '',
+    cid ? `> IPFS: ${cid}` : '',
+    '',
+    '---',
+    '',
+  ]
+  return lines.filter((line) => line !== null).join('\n')
+}
+
+// A filesystem-safe file name derived from the article's short hash.
+function markdownFileName(article) {
+  const base = (article.shortHash || 'article').replace(/[^a-z0-9._-]/gi, '')
+  return `${base}.md`
 }
 
 // The health probe result is cached briefly so that frequent or hostile polling
