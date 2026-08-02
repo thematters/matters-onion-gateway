@@ -1,6 +1,7 @@
 {
   "name": "matters-onion-gateway",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Anonymous read-only onion reader for Matters articles.",
   "type": "module",
   "private": false,
